@@ -20,15 +20,25 @@ function region(frame, step, marker, area) {
   const { width, height } = image.getSize();
   if (!width || !height) throw Error("Cannot check the current screen.");
   if (area) {
-    const left = Math.max(0, Math.floor((area.x * width) / 1000) - edge),
-      top = Math.max(0, Math.floor((area.y * height) / 1000) - edge);
-    const right = Math.ceil(((area.x + area.w) * width) / 1000) + edge,
-      bottom = Math.ceil(((area.y + area.h) * height) / 1000) + edge;
+    const rawLeft = Math.floor((area.x * width) / 1000),
+      rawTop = Math.floor((area.y * height) / 1000);
+    const rawRight = Math.ceil(((area.x + area.w) * width) / 1000),
+      rawBottom = Math.ceil(((area.y + area.h) * height) / 1000);
+    const left = Math.max(0, rawLeft - edge),
+      top = Math.max(0, rawTop - edge);
+    const right = Math.min(width, rawRight + edge),
+      bottom = Math.min(height, rawBottom + edge);
+    if (marker) {
+      marker.left = Math.max(0, rawLeft - left);
+      marker.top = Math.max(0, rawTop - top);
+      marker.right = Math.max(0, right - rawRight);
+      marker.bottom = Math.max(0, bottom - rawBottom);
+    }
     return image.crop({
       x: left,
       y: top,
-      width: Math.min(width, right) - left,
-      height: Math.min(height, bottom) - top,
+      width: right - left,
+      height: bottom - top,
     });
   }
   if (!step.action.includes("click")) return image;
@@ -80,7 +90,8 @@ const differs = (a, b, i) =>
 // the blinking cursor though, by at least 1.5 pixels for each letter.
 function leftText(old, current, area, text) {
   if (!old || !current || old === current) return false;
-  const a = region(old, { action: "type" }, null, area),
+  const pad = {};
+  const a = region(old, { action: "type" }, pad, area),
     b = region(current, { action: "type" }, null, area);
   const { width, height } = a.getSize(),
     other = b.getSize();
@@ -89,12 +100,28 @@ function leftText(old, current, area, text) {
     second = b.toBitmap();
   const letters = [...text.replace(/\s/g, "")].length;
   const wide = Math.max(4, Math.min(40, letters * 1.5));
+  // Ignore exterior padding and the exact 1 px border of the field, and
+  // require at least two changed rows per column so 1 px bars don't count.
+  const minX = pad.left + 1,
+    maxX = width - pad.right - 2,
+    minY = pad.top + 1,
+    maxY = height - pad.bottom - 2;
+  if (minX > maxX || minY > maxY) return false;
+  const firstRow = new Map();
   const columns = new Set();
-  for (let i = 0; i < first.length; i += 4)
-    if (differs(first, second, i)) {
-      columns.add((i / 4) % width);
-      if (columns.size >= wide) return true;
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const i = (y * width + x) * 4;
+      if (!differs(first, second, i)) continue;
+      if (columns.has(x)) continue;
+      const seen = firstRow.get(x);
+      if (seen === undefined) firstRow.set(x, y);
+      else if (seen !== y) {
+        columns.add(x);
+        if (columns.size >= wide) return true;
+      }
     }
+  }
   return false;
 }
 
