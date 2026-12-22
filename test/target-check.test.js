@@ -1095,3 +1095,25 @@ test("no name or text of the control is kept", async () => {
   const seen = await desk.guard.observation.focus;
   assert.doesNotMatch(JSON.stringify(seen), /secret/);
 });
+
+test("minor background animation around a click target doesn't stop clicking", async () => {
+  // 36x16 in screen units = 18x8 (144 px) in the 720x450 bitmap, positioned
+  // near the left edge of the 240x108 click patch around (720, 450).
+  places.sparkle = box(500, 400, 36, 16);
+  const desk = desktop();
+  await desk.look();
+  desk.draw("sparkle", 20);
+  await desk.guard.before(click, fine);
+
+  // A genuine change at the target center still stops.
+  places.centerSwap = box(680, 430, 80, 40);
+  desk.draw("centerSwap", 20);
+  await assert.rejects(desk.guard.before(click, fine), changed);
+
+  // A large change across the margin (like navigation) still stops.
+  const nav = desktop();
+  await nav.look();
+  places.banner = box(480, 342, 480, 40);
+  nav.draw("banner", 20);
+  await assert.rejects(nav.guard.before(click, fine), changed);
+});

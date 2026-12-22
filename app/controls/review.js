@@ -51,7 +51,9 @@ function region(frame, step, marker, area) {
 function patchMatches(old, current, step, area) {
   if (!old || !current) return false;
   if (old === current) return !nativeImage.createFromDataURL(old).isEmpty();
-  const a = region(old, step, null, area),
+  const isClick = !area && step.action.includes("click");
+  const marker = isClick ? {} : null;
+  const a = region(old, step, marker, area),
     b = region(current, step, null, area);
   const size = a.getSize(),
     other = b.getSize();
@@ -61,13 +63,31 @@ function patchMatches(old, current, step, area) {
   if (!first.length || first.length !== second.length) return false;
   // Ignore small JPEG fluctuations and a blinking caret, not a new button.
   // A text box is small, so it gets what a click's patch gets: 78 pixels.
-  let different = 0;
+  const total = first.length / 4;
   const limit = Math.min(
     320,
-    Math.max(area ? 78 : 0, Math.ceil((first.length / 4) * 0.003)),
+    Math.max(area ? 78 : 0, Math.ceil(total * 0.003)),
   );
-  for (let i = 0; i < first.length; i += 4)
-    if (differs(first, second, i) && ++different > limit) return false;
+  if (!isClick) {
+    let different = 0;
+    for (let i = 0; i < first.length; i += 4)
+      if (differs(first, second, i) && ++different > limit) return false;
+    return true;
+  }
+  // Keep the click center strict so a replaced target or icon still stops,
+  // while letting minor background animation pass in the surrounding margin.
+  const marginLimit = Math.max(limit, Math.min(800, Math.ceil(total * 0.03)));
+  let centerDiff = 0,
+    marginDiff = 0;
+  for (let i = 0, pixel = 0; i < first.length; i += 4, pixel++) {
+    if (!differs(first, second, i)) continue;
+    const x = pixel % size.width,
+      y = (pixel / size.width) | 0;
+    const inCenter =
+      Math.abs(x - marker.x) <= 60 && Math.abs(y - marker.y) <= 32;
+    if (inCenter ? ++centerDiff > limit : ++marginDiff > marginLimit)
+      return false;
+  }
   return true;
 }
 const differs = (a, b, i) =>
