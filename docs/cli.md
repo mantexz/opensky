@@ -123,6 +123,6 @@ Moving the pointer or typing while the model is working also pauses the request.
 - Voice input.
 - `copy_region` and `record`. A batch that contains them is rejected before any input.
 - Workflows and numbered controls. Requests such as `run workflow …`, `show numbers` or `click 2`, including malformed ones, are answered with an error and never sent to the provider.
-- Commands for [Opensky’s browser](browser.md). Type them in the bar. The CLI rejects even incomplete browser commands locally. The plain `open browser` shortcut still opens your default browser.
+- Commands for [Opensky’s isolated browser](browser.md). Type them in the bar. The CLI rejects even incomplete browser commands locally. The plain `open browser` shortcut still opens your default browser, and an HTTPS URL returned by the desktop tool opens with the system browser.
 - Labels, boxes and lines aren’t drawn. They’re reported as `mark` events instead.
 - Gemini Live, OpenAI Realtime, MonstarX Studio and MiniCPM.

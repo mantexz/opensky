@@ -655,13 +655,17 @@ test("ChatGPT gets the launch and shortcut limits before the first call", async 
     (m) => m.method === "thread/start",
   ).p;
   assert.doesNotMatch(baseInstructions, /otherwise use OS search/i);
-  assert.match(baseInstructions, /open only.*listed app/i);
+  assert.match(baseInstructions, /HTTPS URL to open a website directly/i);
+  assert.match(baseInstructions, /exact name matches a Start Menu shortcut/i);
   assert.match(baseInstructions, /modifiers.*alone/i);
   bot.close();
 });
 
 for (const [bad, hint] of [
-  [{ action: "open", effect: "none", text: "Firefox" }, /listed app/i],
+  [
+    { action: "open", effect: "none", text: "C:\\Apps\\Firefox.exe" },
+    /Start Menu shortcut/i,
+  ],
   [{ action: "press", effect: "none", text: "Win" }, /modifiers/i],
 ]) {
   test(`ChatGPT can replace a rejected first ${bad.action} batch before input`, async () => {
@@ -685,7 +689,11 @@ for (const [bad, hint] of [
 }
 
 test("a rejected app and shortcut share one correction, only on the first call", async () => {
-  const app = { action: "open", effect: "none", text: "Firefox" };
+  const app = {
+    action: "open",
+    effect: "none",
+    text: "C:\\Apps\\Firefox.exe",
+  };
   const key = { action: "press", effect: "none", text: "meta" };
   const click = { action: "click", effect: "none", x: 110, y: 450 };
   for (const first of [app, click]) {
@@ -715,7 +723,11 @@ test("a corrected launch cannot survive Stop or repeat a failed action", async (
   const { bot, events } = client();
   await bot.ask("Open the visible app");
   await bot.receive(
-    desktopCall(1, { action: "open", effect: "none", text: "Firefox" }),
+    desktopCall(1, {
+      action: "open",
+      effect: "none",
+      text: "C:\\Apps\\Firefox.exe",
+    }),
   );
   bot.interrupt();
   await bot.receive(
@@ -778,7 +790,11 @@ test("a correction needs a new call ID and a current target", async () => {
     });
     await bot.ask("Open the visible app");
     await bot.receive(
-      desktopCall(1, { action: "open", effect: "none", text: "Firefox" }),
+      desktopCall(1, {
+        action: "open",
+        effect: "none",
+        text: "C:\\Apps\\Firefox.exe",
+      }),
     );
     await assert.rejects(
       bot.receive(

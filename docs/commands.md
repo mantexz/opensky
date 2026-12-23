@@ -110,6 +110,8 @@ Check the steps below the bar. You can edit the whole command before you save it
 | `open safari` · `open finder` · `open up the calculator app` | Common names such as Safari, Finder, File Explorer, Google Chrome and System Settings map to the entries above. `open up` and a trailing `app` are optional. |
 | `open edge` · `open word` · `open excel` · `open vs code` | On Windows, Opensky looks in the standard install folders for Edge, Office 16 or Microsoft 365, and VS Code. |
 | `open whatsapp` · `open teams` | On Windows, Opensky opens the packaged version registered for your account. |
+| `open discord` · `open Notion` | On Windows, Discord uses its Squirrel launcher. Other app names must exactly match a shortcut in your Start Menu. |
+| `open https://www.youtube.com` | The desktop tool opens HTTPS websites directly in Opensky’s separate browser. It does not need to click a desktop icon. |
 | `open downloads` · `open my pictures folder` | Open a standard folder in the system file manager. Desktop, Documents and Videos also work. The command accepts only these five folder names. |
 
 ## Move around

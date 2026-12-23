@@ -39,6 +39,12 @@ function browserCommand(input) {
   return invalid;
 }
 
+async function openBrowserUrl(browser, raw, signal) {
+  const url = browserURL(raw);
+  if (!url) throw Error("Invalid browser URL");
+  return browser.open(url, { signal });
+}
+
 function browserProposal({
   action,
   name,
@@ -82,4 +88,9 @@ function browserMessage(code) {
   return Object.hasOwn(errors, code) ? errors[code] : errors.refused;
 }
 
-module.exports = { browserCommand, browserProposal, browserMessage };
+module.exports = {
+  browserCommand,
+  openBrowserUrl,
+  browserProposal,
+  browserMessage,
+};

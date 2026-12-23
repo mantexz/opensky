@@ -522,11 +522,21 @@ test("open accepts listed programs in any case and common aliases", () => {
   }
 });
 
-test("open still rejects web addresses and anything unlisted", () => {
+test("open accepts HTTPS URLs and rejects unsafe app paths and schemes", () => {
+  assert.deepEqual(
+    validate([{ action: "open", text: "https://www.youtube.com/" }]),
+    [{ action: "open", text: "https://www.youtube.com/" }],
+  );
+  if (process.platform === "win32")
+    assert.deepEqual(validate([{ action: "open", text: "YouTube" }]), [
+      { action: "open", text: "youtube" },
+    ]);
+  else
+    assert.throws(
+      () => validate([{ action: "open", text: "YouTube" }]),
+      /Unsupported app/,
+    );
   for (const text of [
-    "YouTube",
-    "youtube.com",
-    "https://www.youtube.com/",
     "chrome.exe",
     "/tmp",
     "__proto__",

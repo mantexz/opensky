@@ -480,6 +480,18 @@ test("Windows opens allowlisted apps with the app's launcher", async () => {
   );
 });
 
+test("the headless desktop tool opens HTTPS URLs with the platform browser", async () => {
+  const calls = [];
+  await createOpen({ platform: "win32", run: fakeSpawn(calls) })(
+    "https://WWW.YouTube.com/",
+  );
+  assert.deepEqual(calls, [["explorer.exe", "https://www.youtube.com/"]]);
+  await assert.rejects(
+    createOpen({ platform: "win32", run: fakeSpawn([]) })("http://youtube.com"),
+    /Unsupported app/,
+  );
+});
+
 function fakeSpawn(calls) {
   return (file, args) => {
     calls.push([file, ...args]);

@@ -2,9 +2,11 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
   browserCommand,
+  openBrowserUrl,
   browserMessage,
   browserProposal,
 } = require("../app/browser-commands");
+const { validate } = require("../app/commands");
 const { question } = require("../app/controls/question");
 const { translate } = require("../app/i18n");
 
@@ -35,6 +37,37 @@ test("browser commands keep the older app launcher and unrelated requests intact
     text: "A = B  ",
   });
   assert.deepEqual(browserCommand("close browser"), { action: "close" });
+});
+
+test("desktop tool HTTPS URLs use the same isolated browser opener", async () => {
+  assert.deepEqual(
+    validate([
+      { action: "open", text: "https://www.youtube.com/", effect: "none" },
+    ]),
+    [{ action: "open", text: "https://www.youtube.com/", effect: "none" }],
+  );
+  assert.throws(
+    () =>
+      validate([
+        { action: "open", text: "http://youtube.com", effect: "none" },
+      ]),
+    /Unsupported app/,
+  );
+  const signal = new AbortController().signal;
+  const calls = [];
+  const browser = {
+    open: async (...args) => calls.push(args),
+  };
+  await openBrowserUrl(browser, "https://WWW.YouTube.com/", signal);
+  assert.deepEqual(calls, [["https://www.youtube.com/", { signal }]]);
+  await assert.rejects(
+    openBrowserUrl(browser, "http://youtube.com", signal),
+    /Invalid browser URL/,
+  );
+  await assert.rejects(
+    openBrowserUrl(browser, "file:///private.txt", signal),
+    /Invalid browser URL/,
+  );
 });
 
 test("invalid browser requests never fall through or echo private details", () => {

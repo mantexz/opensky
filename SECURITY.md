@@ -67,13 +67,15 @@ On Windows, the bar uses the current monitor track, playback count and sample ti
 
 ### Browser commands
 
-[Browser commands](docs/browser.md) open one HTTPS origin in a separate, sandboxed Chromium window. The command goes directly from the bar to Opensky. Opening a site contacts it, including the address path and query. Sites can see and act on text immediately. Keep sensitive information out of addresses, commands and pages. Stop any screen sharing before typing confidential information. A visible page can appear in later screenshots.
+[Browser commands](docs/browser.md) and desktop tool URL actions open one HTTPS origin. In the desktop app they use a separate, sandboxed Chromium window; the CLI uses the system browser. Bar commands go directly to Opensky; desktop app tool URLs are validated and routed through the same in-app browser. Opening a site contacts it, including the address path and query. Sites can see and act on text immediately. Keep sensitive information out of addresses, commands and pages. Stop any screen sharing before typing confidential information. A visible page can appear in later screenshots.
 
 Opensky ends its live session when you submit one of these commands. The [CLI](docs/cli.md) rejects these commands locally, even during an existing conversation. The window uses a fresh in-memory session with no preload or access to your regular browser profile. It blocks cross-origin requests, embedded pages, popups, downloads and permission prompts. Some sites won’t work. Close the window to discard the session. Stop cancels pending work and leaves the window open.
 
 Opensky uses Chromium’s debugger inside the app, without opening a debugging port. A fixed script in an isolated world waits briefly for a single named control to settle. You can narrow a search to one named row or group. When a modal dialog is open, controls behind it are unavailable. Only the names needed for the search, including any requested option label, enter this script before approval. Replacement text waits until you approve.
 
 Each click, text replacement or drop-down selection asks for approval by hand, even if you reduced other prompts. The site, control and any group appear with the exact text or option, or a local preview for clicks. No model can approve a step. Opensky checks selection and toggle states locally without returning field values or lists of options to the bar. A site controls its labels and can respond immediately to an action. Check the site and what happened before continuing. No action repeats automatically.
+
+On Windows, app fallback searches only the current user’s and system Start Menu Programs folders. It matches a shortcut’s display name exactly, ignoring case and extra spaces, and launches the discovered `.lnk` through the fixed Windows Explorer executable. Model text is never interpreted as a path, argument list or shell command. Discord is resolved through its known Squirrel `Update.exe` path and fixed `--processStart Discord.exe` arguments, then its standard executable or exact Start Menu shortcut.
 
 ### Screen detail and stale actions
 

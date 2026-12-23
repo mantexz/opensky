@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { local, validate, tool } = require("../app/commands");
-const { openWindowsApp } = require("../app/windows-apps");
+const { windowsApps, openWindowsApp } = require("../app/windows-apps");
 
 test("only Windows advertises and accepts these installed apps", () => {
   const names =
@@ -32,11 +32,149 @@ test("only Windows advertises and accepts these installed apps", () => {
   }
 });
 
+test("Discord is a Windows app and uses the fixed Squirrel launch arguments", async () => {
+  const file = "D:\\Profile\\Discord\\Update.exe";
+  assert.ok(windowsApps.includes("discord"));
+  assert.deepEqual(local("open discord", "en", "win32"), {
+    action: "open",
+    text: "discord",
+  });
+  await openWindowsApp("discord", {
+    env,
+    exists: (candidate) => candidate === file,
+    readDir: () => [],
+    run: launch(file, ["--processStart", "Discord.exe"]),
+  });
+});
+
+test("Discord can use a versioned Squirrel executable or its exact Start Menu shortcut", async () => {
+  const discordFolder = "D:\\Profile\\Discord";
+  const versioned = discordFolder + "\\app-1.2.3\\Discord.exe";
+  const readVersion = (folder) =>
+    folder === discordFolder ? ["app-1.2.3"] : [];
+  assert.equal(
+    await openWindowsApp("discord", {
+      env,
+      exists: (candidate) => candidate === versioned,
+      readDir: readVersion,
+      run: launch(versioned),
+    }),
+    "Discord.exe",
+  );
+
+  const startMenu =
+    "D:\\Profile\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs";
+  const shortcut = startMenu + "\\Discord.lnk";
+  const readMenu = (folder) =>
+    folder === startMenu
+      ? [
+          {
+            name: "Discord.lnk",
+            isFile: () => true,
+            isDirectory: () => false,
+            isSymbolicLink: () => false,
+          },
+        ]
+      : [];
+  await openWindowsApp("discord", {
+    env: { ...env, AppData: "D:\\Profile\\Roaming" },
+    exists: (candidate) =>
+      candidate === shortcut || candidate === "C:\\Windows\\explorer.exe",
+    readDir: readMenu,
+    run: launch("C:\\Windows\\explorer.exe", [shortcut]),
+  });
+});
+
+test("unknown Windows apps launch only an exact Start Menu shortcut via Explorer", async () => {
+  const startMenu =
+    "D:\\Profile\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs";
+  const shortcut = startMenu + "\\Sample App.lnk";
+  const readMenu = (folder) =>
+    folder === startMenu
+      ? [
+          {
+            name: "Sample App.lnk",
+            isFile: () => true,
+            isDirectory: () => false,
+            isSymbolicLink: () => false,
+          },
+          {
+            name: "Sample Application.lnk",
+            isFile: () => true,
+            isDirectory: () => false,
+            isSymbolicLink: () => false,
+          },
+        ]
+      : [];
+  await openWindowsApp("sample app", {
+    env: { ...env, AppData: "D:\\Profile\\Roaming" },
+    exists: (candidate) =>
+      candidate === shortcut || candidate === "C:\\Windows\\explorer.exe",
+    readDir: readMenu,
+    run: launch("C:\\Windows\\explorer.exe", [shortcut]),
+  });
+  await assert.rejects(
+    openWindowsApp("sample app extra", {
+      env: { ...env, AppData: "D:\\Profile\\Roaming" },
+      exists: () => false,
+      readDir: readMenu,
+      run: assert.fail,
+    }),
+    /was not found/,
+  );
+  if (process.platform === "win32")
+    assert.deepEqual(validate([{ action: "open", text: "Sample App" }]), [
+      { action: "open", text: "sample app" },
+    ]);
+});
+
+test("ambiguous exact Start Menu app names never pick one shortcut silently", async () => {
+  const startMenu =
+    "D:\\Profile\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs";
+  const shared = (name) => ({
+    name,
+    isFile: () => true,
+    isDirectory: () => false,
+    isSymbolicLink: () => false,
+  });
+  await assert.rejects(
+    openWindowsApp("sample app", {
+      env: {
+        ...env,
+        AppData: "D:\\Profile\\Roaming",
+        ProgramData: "C:\\ProgramData",
+      },
+      exists: (file) =>
+        file.endsWith("\\Sample App.lnk") ||
+        file === "C:\\Windows\\explorer.exe",
+      readDir: (folder) =>
+        folder.endsWith("\\Start Menu\\Programs")
+          ? [shared("Sample App.lnk")]
+          : [],
+      run: assert.fail,
+    }),
+    /matches more than one Start Menu shortcut/,
+  );
+});
+
+test("Windows app names reject paths, executable extensions and command syntax", async () => {
+  for (const name of [
+    "C:\\Apps\\Tool.exe",
+    "tool.exe",
+    "tool;calc",
+    "shell:AppsFolder\\x",
+  ]) {
+    await assert.rejects(
+      openWindowsApp(name, { env, readDir: () => [], run: assert.fail }),
+      /Unsupported app/,
+    );
+  }
+});
+
 test("paths, extra arguments and Store IDs cannot become launch commands", async () => {
   for (const text of [
     "word /m",
     "edge https://example.org",
-    "word and type hello",
     "excel.exe",
     "C:\\Apps\\Code.exe",
     "shell:AppsFolder\\other!App",
@@ -53,6 +191,15 @@ test("paths, extra arguments and Store IDs cannot become launch commands", async
       /Unsupported app/,
     );
   }
+  await assert.rejects(
+    openWindowsApp("word and type hello", {
+      env: { ...env, AppData: "D:\\Profile\\Roaming" },
+      exists: () => false,
+      readDir: () => [],
+      run: assert.fail,
+    }),
+    /was not found/,
+  );
 });
 
 const env = {

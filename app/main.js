@@ -123,9 +123,10 @@ const {
   watchActiveWindow,
 } = require("./visibility");
 const { Pointer, Unseen, gridPoint } = require("./pointer");
-const { createBrowser } = require("./browser");
+const { createBrowser, browserURL } = require("./browser");
 const {
   browserCommand,
+  openBrowserUrl,
   browserProposal,
   browserMessage,
 } = require("./browser-commands");
@@ -2241,7 +2242,10 @@ async function openProgram(name) {
     await driver.launch(name);
     return;
   }
-  if (process.platform === "win32" && windowsApps.includes(name))
+  if (
+    process.platform === "win32" &&
+    (windowsApps.includes(name) || !Object.hasOwn(programs, name))
+  )
     return openWindowsApp(name);
   const target = programs[name][mac ? 0 : 1];
   if (mac) {
@@ -2824,6 +2828,12 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     if (a === "open") {
       if (!localOnly) await check();
       signal.throwIfAborted();
+      const url = browserURL(s.text);
+      if (url) {
+        await openBrowserUrl(browser, url, signal);
+        returned = null;
+        continue;
+      }
       if (localOnly) {
         await openLocal(s.text, signal);
         returned = null;

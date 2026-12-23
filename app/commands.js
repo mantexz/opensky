@@ -1,6 +1,7 @@
 const { quickCommand, withoutTrailingPunctuation } = require("./languages");
 const { shortcut } = require("./shortcuts");
-const { windowsApps } = require("./windows-apps");
+const { windowsApps, safeAppName } = require("./windows-apps");
+const { browserURL } = require("./browser");
 const folders = ["desktop", "downloads", "documents", "pictures", "videos"];
 const programs = {
   calendar: ["Calendar", "outlookcal:"],
@@ -52,7 +53,7 @@ function appName(text) {
 }
 // Keep the initial instructions and first-call correction in sync.
 const openHint =
-  "Use open only for listed app and folder names. It cannot search. For an unlisted app, use a clearly identified icon on the current screen or explain the limitation. Never substitute a different app.";
+  "Use open with an app or folder name, or an HTTPS URL to open a website directly. On Windows, an unlisted app can open only when its exact name matches a Start Menu shortcut. Never click an icon to open a website. Use double_click for a Windows desktop icon.";
 const shortcutHint =
   "Use press for one key or chord such as down, enter, primary+l or primary+c. Modifiers (primary for Cmd or Ctrl, ctrl, alt, shift, meta) cannot be pressed alone.";
 
@@ -182,7 +183,9 @@ function local(input, language, platform = process.platform) {
   const text = spoken(input);
   // "Open up Safari", "open the calculator app" and "open my pictures folder".
   const open =
-    /^open (?:up )?(?:(?:my|the) )?([a-z ]+?)(?: (app|folder))?$/.exec(text);
+    /^open (?:up )?(?:(?:my|the) )?([\p{L}\p{N} .&()+_-]+?)(?: (app|folder))?$/u.exec(
+      text,
+    );
   if (open) {
     const name = appName(open[1]);
     const kind = open[2];
@@ -190,7 +193,11 @@ function local(input, language, platform = process.platform) {
       (kind !== "app" && folders.includes(name)) ||
       (kind !== "folder" &&
         (Object.hasOwn(programs, name) ||
-          (platform === "win32" && windowsApps.includes(name))))
+          (platform === "win32" &&
+            (windowsApps.includes(name) ||
+              (kind === "app" &&
+                !folders.includes(name) &&
+                safeAppName(name))))))
     )
       return { action: "open", text: name };
   }
@@ -298,7 +305,7 @@ const maxSteps = 8;
 const tool = {
   type: "function",
   name: "desktop",
-  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch.`,
+  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. Open websites directly with an HTTPS URL instead of clicking an icon. On Windows, app names can match an exact Start Menu shortcut, and desktop icons need double_click. Inspect the new screen before the next batch. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command.`,
   parameters: {
     type: "object",
     required: ["steps"],
@@ -430,10 +437,17 @@ function validate(steps) {
     )
       throw Error("Invalid text");
     if (a === "open") {
-      const name = appName(s.text);
-      if (!appNames.includes(name))
-        throw new UnsupportedCommand("Unsupported app", openHint);
-      s.text = name;
+      const url = browserURL(s.text);
+      if (url) s.text = url;
+      else {
+        const name = appName(s.text);
+        if (
+          !appNames.includes(name) &&
+          !(process.platform === "win32" && safeAppName(name))
+        )
+          throw new UnsupportedCommand("Unsupported app", openHint);
+        s.text = name;
+      }
     }
     if (a === "press") {
       s.text = normalizeShortcut(s.text);

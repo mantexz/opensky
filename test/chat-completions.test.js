@@ -110,7 +110,7 @@ test("truncated JSON text never reaches the final answer or history", async () =
   assert.deepEqual(errors, ["The model sent an invalid response."]);
 });
 
-function toolResponse(args, finish_reason) {
+function toolResponse(args, finish_reason, id = "call-1") {
   return Response.json({
     choices: [
       {
@@ -119,7 +119,7 @@ function toolResponse(args, finish_reason) {
           role: "assistant",
           tool_calls: [
             {
-              id: "call-1",
+              id,
               type: "function",
               function: { name: "desktop", arguments: args },
             },
@@ -129,6 +129,72 @@ function toolResponse(args, finish_reason) {
     ],
   });
 }
+
+test("three nearby single-click calls trigger feedback before a third click is sent", async () => {
+  const errors = [],
+    actions = [],
+    requests = [];
+  let frames = 0;
+  const coordinates = [
+    { x: 300, y: 500 },
+    { x: 302, y: 499 },
+    { x: 299, y: 501 },
+  ];
+  const client = makeClient(async (_, { body }) => {
+    const request = JSON.parse(body);
+    requests.push(request);
+    if (requests.length <= coordinates.length) {
+      return toolResponse(
+        JSON.stringify({
+          steps: [
+            {
+              action: "click",
+              ...coordinates[requests.length - 1],
+              effect: "none",
+            },
+          ],
+        }),
+        "tool_calls",
+        "click-" + requests.length,
+      );
+    }
+    return Response.json({ choices: [{ message: { content: "Opened." } }] });
+  }, errors);
+  client.frame = async () => "frame-" + ++frames;
+  client.act = async (steps) => actions.push(steps);
+  client.done = () => {};
+  await client.ask("Open YouTube");
+
+  assert.equal(actions.length, 2);
+  assert.equal(frames, 4);
+  assert.deepEqual(errors, []);
+  assert.match(
+    requests[3].messages.filter((message) => message.role === "tool").at(-1)
+      .content,
+    /Repeated clicks at the same location did not complete the task/,
+  );
+});
+
+test("the same click after repeat feedback stops the request", async () => {
+  const errors = [],
+    actions = [];
+  let requests = 0;
+  const client = makeClient(async () => {
+    requests++;
+    return toolResponse(
+      JSON.stringify({
+        steps: [{ action: "click", x: 400, y: 600, effect: "none" }],
+      }),
+      "tool_calls",
+      "same-" + requests,
+    );
+  }, errors);
+  client.act = async (steps) => actions.push(steps);
+  await client.ask("Open YouTube");
+  assert.equal(actions.length, 2);
+  assert.equal(requests, 4);
+  assert.deepEqual(errors, ["Paused after repeated clicks without progress."]);
+});
 
 test("malformed tool call arguments report clean errors instead of raw TypeError or SyntaxError", async () => {
   const errors = [];

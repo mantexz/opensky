@@ -67,6 +67,7 @@ function requestFailure(error) {
 // What the history says about a request that never got its answer.
 const interrupted =
   "The user interrupted this before it was finished. Some of it may be done. Continue it only if the next request is about it.";
+const repeatedClickDistance = 4;
 class ChatCompletions {
   constructor(key, callbacks, request = fetch) {
     Object.assign(this, callbacks);
@@ -150,7 +151,7 @@ class ChatCompletions {
       this.unfinished = { text };
       const seen = new Set();
       const view = new View(this);
-      let box, correctionRound;
+      let box, correctionRound, repeatedClick, warnedAboutRepeatedClick;
       for (let i = 0; i < 20; i++) {
         // A correction keeps the original screen binding and input baseline.
         if (i !== correctionRound) this.arm();
@@ -264,6 +265,43 @@ class ChatCompletions {
           continue;
         }
         box = next.box;
+        const click =
+          !box &&
+          Array.isArray(next.steps) &&
+          next.steps.length === 1 &&
+          next.steps[0]?.action === "click"
+            ? next.steps[0]
+            : null;
+        if (click && Number.isFinite(click.x) && Number.isFinite(click.y)) {
+          const same =
+            repeatedClick &&
+            Math.abs(click.x - repeatedClick.x) <= repeatedClickDistance &&
+            Math.abs(click.y - repeatedClick.y) <= repeatedClickDistance;
+          repeatedClick = same
+            ? {
+                x: repeatedClick.x,
+                y: repeatedClick.y,
+                count: repeatedClick.count + 1,
+              }
+            : { x: click.x, y: click.y, count: 1 };
+          if (!same) warnedAboutRepeatedClick = false;
+          if (repeatedClick.count >= 3) {
+            if (warnedAboutRepeatedClick)
+              throw Error("Paused after repeated clicks without progress.");
+            warnedAboutRepeatedClick = true;
+            messages.at(-1).content.splice(1);
+            messages.push(message, {
+              role: "tool",
+              tool_call_id: call.id,
+              content:
+                "Repeated clicks at the same location did not complete the task. This click was not sent. Inspect the updated screen and choose a different action. If opening a Windows desktop icon, use double_click.",
+            });
+            continue;
+          }
+        } else {
+          repeatedClick = undefined;
+          warnedAboutRepeatedClick = false;
+        }
         const result = box
           ? "Read only. No input sent."
           : await view.act(next.steps);
