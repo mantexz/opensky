@@ -264,6 +264,8 @@ const korean = {
     "아직 이 컴퓨터에서 이 언어를 텍스트로 변환할 수 없습니다. 대신 입력하거나 다른 언어를 선택하세요.",
   "Your plan has no model that can see the screen yet.":
     "현재 요금제에는 화면을 볼 수 있는 모델이 없습니다.",
+  "No available ChatGPT vision model was found for your account. Reconnect ChatGPT in Settings or try again later.":
+    "계정에서 사용할 수 있는 ChatGPT 화면 인식 모델을 찾을 수 없습니다. 설정에서 ChatGPT를 다시 연결하거나 나중에 다시 시도하세요.",
   "None of its models can see pictures. Load one that can, or type its name.":
     "이미지를 볼 수 있는 모델이 없습니다. 볼 수 있는 모델을 불러오거나 이름을 입력하세요.",
   "Couldn’t reach {service}. Check your internet connection, then try again.":
@@ -1152,6 +1154,8 @@ const simplifiedChinese = {
     "Opensky 目前无法在这台电脑上将此语言转成文字。请改用打字，或选择其他语言。",
   "Your plan has no model that can see the screen yet.":
     "你的套餐中还没有能查看屏幕的模型。",
+  "No available ChatGPT vision model was found for your account. Reconnect ChatGPT in Settings or try again later.":
+    "你的账户中没有可用的 ChatGPT 视觉模型。请在设置中重新连接 ChatGPT，或稍后重试。",
   "None of its models can see pictures. Load one that can, or type its name.":
     "它的模型都看不了图片。请加载一个能看图片的，或输入模型名称。",
   "Couldn’t reach {service}. Check your internet connection, then try again.":
@@ -2071,6 +2075,8 @@ const traditionalChinese = {
     "Opensky 目前無法在這台電腦上將此語言轉成文字。請改用打字，或選擇其他語言。",
   "Your plan has no model that can see the screen yet.":
     "你的方案中還沒有能查看螢幕的模型。",
+  "No available ChatGPT vision model was found for your account. Reconnect ChatGPT in Settings or try again later.":
+    "你的帳戶中沒有可用的 ChatGPT 視覺模型。請在設定中重新連接 ChatGPT，或稍後再試。",
   "None of its models can see pictures. Load one that can, or type its name.":
     "它的模型都看不了圖片。請載入一個能看圖片的，或輸入模型名稱。",
   "Couldn’t reach {service}. Check your internet connection, then try again.":

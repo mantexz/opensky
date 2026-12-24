@@ -1,6 +1,8 @@
 // Settings, one page at a time inside the bar. Changes apply at once. If one
 // can't be saved, the control goes back and the page says why.
 let page = "";
+const chatCatalogCache = createChatCatalogCache();
+const loadChatCatalog = () => chatCatalogCache.load(() => sky.invoke("models"));
 const followsWindow = () =>
   prefs.screens?.some((s) => s.id === "auto" && s.selected);
 const here = () =>
@@ -239,12 +241,46 @@ const pages = {
   ai() {
     const service = serviceFor(prefs.provider);
     const chat = prefs.provider === "chatgpt";
+    const catalog = chatCatalogCache.get();
+    if (chat && catalog === undefined) {
+      const generation = chatCatalogCache.generation();
+      loadChatCatalog()
+        .then(() => {
+          if (
+            generation === chatCatalogCache.generation() &&
+            chatCatalogCache.get() !== undefined &&
+            page === "ai" &&
+            prefs.provider === "chatgpt"
+          )
+            applyPrefs(prefs);
+        })
+        .catch((error) => {
+          if (
+            generation === chatCatalogCache.generation() &&
+            page === "ai" &&
+            prefs.provider === "chatgpt"
+          )
+            fail(error);
+        });
+    }
     const list = chat
-      ? chatModels.map((m) => ({ ...m, connection: "chatgpt" }))
+      ? chatModelsForCatalog(catalog).map((m) => ({
+          ...m,
+          connection: "chatgpt",
+        }))
       : (service?.models || []).filter((m) => !m.live || m.id === prefs.model);
     const current = prefs.provider + " " + prefs.model;
     const key = (m) => m.connection + " " + m.id;
-    if (prefs.model && !list.some((m) => key(m) === current))
+    const unavailableChatPreset =
+      chat &&
+      Array.isArray(catalog) &&
+      chatModels.some((m) => m.id === prefs.model) &&
+      !catalog.some((m) => m.id === prefs.model);
+    if (
+      prefs.model &&
+      !unavailableChatPreset &&
+      !list.some((m) => key(m) === current)
+    )
       list.push({
         connection: prefs.provider,
         id: prefs.model,
@@ -322,7 +358,10 @@ const pages = {
       placeholder: tr("Search models"),
       "aria-label": tr("Search models"),
     });
-    sky.invoke("models").then(
+    (prefs.provider === "chatgpt"
+      ? loadChatCatalog()
+      : sky.invoke("models")
+    ).then(
       (models) => {
         find.oninput = () => {
           const query = find.value.trim().toLowerCase();
@@ -862,6 +901,7 @@ function go(next) {
   stopRecording();
   const settings = $("settings");
   const from = page;
+  if (next === "ai" && from !== "ai") chatCatalogCache.invalidate();
   const [title, back] = titles[next] || [];
   if (back === from) positions.set(from, settings.scrollTop);
   page = next;

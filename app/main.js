@@ -884,7 +884,7 @@ function settings() {
     updateProgress,
     provider: connection,
     configured: configured(),
-    model: modelSettings(config, providerEnv)[connection] || chosen,
+    model: chosen || modelSettings(config, providerEnv)[connection],
     models: modelSettings(config, providerEnv),
     locale,
     credentials: credentials(config, providerEnv),
@@ -3078,7 +3078,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
   }
   return result;
 }
-// The model ChatGPT picked when nobody chose one.
+// The model ChatGPT is currently using, including a catalog fallback.
 let chosen = "";
 function configured() {
   return Boolean(config.provider || availableKey(config, providerEnv));

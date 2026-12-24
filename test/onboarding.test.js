@@ -11,6 +11,11 @@ const {
   codexModels,
 } = require("../app/providers");
 const {
+  chatModels,
+  chatModelsForCatalog,
+  createChatCatalogCache,
+} = require("../app/ai");
+const {
   permissions,
   requestMicrophone,
   OldAccess,
@@ -173,6 +178,40 @@ test("catalogs prefer voice, require vision, and exclude batch-only or tool-less
     list.map((m) => m.id),
     ["b", "a"],
   );
+});
+test("ChatGPT preset models are selectable only when the known catalog offers them", () => {
+  assert.deepEqual(chatModelsForCatalog(undefined), chatModels);
+  assert.deepEqual(chatModelsForCatalog([]), []);
+  assert.deepEqual(chatModelsForCatalog([{ id: "other-vision-model" }]), []);
+  assert.deepEqual(chatModelsForCatalog([{ id: "gpt-6.1-terra" }]), [
+    chatModels[0],
+  ]);
+});
+test("ChatGPT catalog requests deduplicate renders and refresh after invalidation", async () => {
+  const cache = createChatCatalogCache();
+  const oldRequest = Promise.withResolvers();
+  const freshRequest = Promise.withResolvers();
+  let requests = 0;
+  const loadOld = () => {
+    requests++;
+    return oldRequest.promise;
+  };
+  const old = cache.load(loadOld);
+  const duplicate = cache.load(loadOld);
+  assert.equal(requests, 1);
+
+  cache.invalidate();
+  const fresh = cache.load(() => {
+    requests++;
+    return freshRequest.promise;
+  });
+  freshRequest.resolve([{ id: "new-account-model" }]);
+  await fresh;
+  oldRequest.resolve([{ id: "old-account-model" }]);
+  await Promise.all([old, duplicate]);
+
+  assert.equal(requests, 2);
+  assert.deepEqual(cache.get(), [{ id: "new-account-model" }]);
 });
 test("permission checks represent the active OS and missing Omarchy tools", () => {
   const mac = permissions("darwin", {

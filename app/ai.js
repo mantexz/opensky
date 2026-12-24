@@ -158,6 +158,44 @@ const chatModels = [
     detail: "The most capable. Uses the most of your plan.",
   },
 ];
+function chatModelsForCatalog(catalog) {
+  if (!Array.isArray(catalog)) return chatModels;
+  const available = new Set(
+    catalog
+      .map((model) => (typeof model === "string" ? model : model?.id))
+      .filter((id) => typeof id === "string"),
+  );
+  return chatModels.filter((model) => available.has(model.id));
+}
+function createChatCatalogCache() {
+  let catalog;
+  let request;
+  let generation = 0;
+  return {
+    get: () => catalog,
+    generation: () => generation,
+    invalidate() {
+      catalog = undefined;
+      request = undefined;
+      generation++;
+    },
+    load(fetch) {
+      if (catalog !== undefined) return Promise.resolve(catalog);
+      if (!request) {
+        const current = generation;
+        request = fetch()
+          .then((models) => {
+            if (generation === current) catalog = models;
+            return models;
+          })
+          .finally(() => {
+            if (generation === current) request = undefined;
+          });
+      }
+      return request;
+    },
+  };
+}
 
 // Happens on this computer. A key that two services share needs an answer.
 function recognize(value) {
@@ -200,6 +238,8 @@ if (typeof module !== "undefined")
     services,
     browsable,
     chatModels,
+    chatModelsForCatalog,
+    createChatCatalogCache,
     recognize,
     serviceFor,
     serviceName,

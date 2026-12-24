@@ -8,6 +8,7 @@ const { createRequire } = require("node:module");
 const { compileFunction, runInNewContext } = require("node:vm");
 const { EventEmitter } = require("node:events");
 const { credentials, modelSettings } = require("../app/providers");
+const { createChatCatalogCache } = require("../app/ai");
 
 // Run the real connection and settings handlers with a fake key store, disk
 // and provider. Each key check completes when the test chooses.
@@ -135,7 +136,7 @@ test("a ChatGPT model change requires a current, available vision model", async 
   const data = [
     { model: "hidden", hidden: true, inputModalities: ["image"] },
     { model: "text", inputModalities: ["text"] },
-    { model: "available", inputModalities: ["image"] },
+    { model: "gpt-6.1-terra", inputModalities: ["image"] },
   ];
   for (const id of ["missing", "hidden", "text"]) {
     const pending = choose(id);
@@ -144,10 +145,10 @@ test("a ChatGPT model change requires a current, available vision model", async 
     await assert.rejects(pending, /available ChatGPT vision model/);
     assert.equal(writes.length, 0);
   }
-  const pending = choose("available");
+  const pending = choose("gpt-6.1-terra");
   await Promise.resolve();
   catalogs.shift().resolve({ data });
-  assert.equal((await pending).model, "available");
+  assert.equal((await pending).model, "gpt-6.1-terra");
   const late = choose("current");
   await Promise.resolve();
   await invoke("connect", { connection: "here", model: "qwen3-vl-2b" });
@@ -218,6 +219,7 @@ test("Switch AI can check an inactive OpenRouter environment key without exposin
   const ui = {
     panel,
     window: panel,
+    createChatCatalogCache,
     $: () => panel,
     fail: assert.fail,
     h() {},

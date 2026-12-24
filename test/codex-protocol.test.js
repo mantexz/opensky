@@ -280,3 +280,136 @@ test("closed Subscription ignores late ask and audio calls", async () => {
   assert.equal(frames, 0);
   assert.deepEqual(statuses, []);
 });
+
+test("Codex retries a rejected catalog default with the next vision model", async (t) => {
+  const { Subscription } = require("../app/codex");
+  const tried = [];
+  const selected = [];
+  const errors = [];
+  class Mock {
+    account() {
+      return true;
+    }
+    async request(method, params) {
+      if (method === "model/list")
+        return {
+          data: [
+            {
+              model: "gpt-5.5",
+              inputModalities: ["audio", "image"],
+              isDefault: true,
+            },
+            { model: "gpt-6.1-terra", inputModalities: ["image"] },
+            { model: "gpt-6.2-sol", inputModalities: ["audio", "image"] },
+          ],
+        };
+      if (method === "config/read") return { config: {} };
+      if (method === "thread/start") {
+        tried.push(params.model);
+        if (params.model === "gpt-5.5")
+          throw Error(
+            `{"code":"model_not_found","subreason":"model_not_in_accessible_catalog","message":"The '${params.model}' model is not supported when using Codex with a ChatGPT account."}`,
+          );
+        return { thread: { id: "terra-thread" } };
+      }
+    }
+    close() {}
+  }
+  const bot = new Subscription(
+    null,
+    {
+      model: "",
+      selected: (model) => selected.push(model),
+      error: (message) => errors.push(message),
+    },
+    Mock,
+  );
+  t.after(() => bot.close());
+
+  await bot.ready;
+  assert.deepEqual(tried, ["gpt-5.5", "gpt-6.1-terra"]);
+  assert.deepEqual(selected, ["gpt-6.1-terra"]);
+  assert.deepEqual(errors, []);
+  assert.equal(bot.threadId, "terra-thread");
+});
+
+test("Codex reports a clear error after each vision candidate is rejected once", async (t) => {
+  const { Subscription } = require("../app/codex");
+  const tried = [];
+  const errors = [];
+  class Mock {
+    account() {
+      return true;
+    }
+    async request(method, params) {
+      if (method === "model/list")
+        return {
+          data: [
+            { model: "gpt-5.5", inputModalities: ["image"], isDefault: true },
+            { model: "gpt-6.1-terra", inputModalities: ["image"] },
+          ],
+        };
+      if (method === "config/read") return { config: {} };
+      if (method === "thread/start") {
+        tried.push(params.model);
+        throw Error(
+          '{"code":"model_not_found","subreason":"model_not_in_accessible_catalog"}',
+        );
+      }
+    }
+    close() {}
+  }
+  const bot = new Subscription(
+    null,
+    { model: "", error: (message) => errors.push(message) },
+    Mock,
+  );
+  t.after(() => bot.close());
+
+  await assert.rejects(
+    bot.ready,
+    /No available ChatGPT vision model was found for your account/,
+  );
+  assert.deepEqual(tried, ["gpt-5.5", "gpt-6.1-terra"]);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /No available ChatGPT vision model/);
+  assert.doesNotMatch(
+    errors[0],
+    /model_not_found|model_not_in_accessible_catalog/,
+  );
+});
+
+test("Codex does not try another model after an auth or network error", async (t) => {
+  const { Subscription } = require("../app/codex");
+  for (const failure of [
+    Error('{"code":"unauthorized","message":"sign in again"}'),
+    Error("fetch failed"),
+    Error('{"code":"invalid_request_error","message":"bad request"}'),
+  ]) {
+    const tried = [];
+    class Mock {
+      account() {
+        return true;
+      }
+      async request(method, params) {
+        if (method === "model/list")
+          return {
+            data: [
+              { model: "gpt-5.5", inputModalities: ["image"], isDefault: true },
+              { model: "gpt-6.1-terra", inputModalities: ["image"] },
+            ],
+          };
+        if (method === "config/read") return { config: {} };
+        if (method === "thread/start") {
+          tried.push(params.model);
+          throw failure;
+        }
+      }
+      close() {}
+    }
+    const bot = new Subscription(null, { model: "", error() {} }, Mock);
+    t.after(() => bot.close());
+    await assert.rejects(bot.ready);
+    assert.deepEqual(tried, ["gpt-5.5", "gpt-5.5"]);
+  }
+});

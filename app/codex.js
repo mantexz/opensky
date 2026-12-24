@@ -238,6 +238,23 @@ function correction(steps, error, { view, rounds }) {
 const codeInstructions = `
 If you call desktop from code, make one call per script and always show its whole result, exactly like this: const r = await tools.desktop({ steps: [ … ] }); for (const line of String(r).split("\\n")) line.startsWith("data:image/") ? image(line) : text(line);`;
 
+function inaccessibleCatalogModel(error) {
+  const details = [
+    error?.code,
+    error?.subreason,
+    error?.message,
+    error?.error?.code,
+    error?.error?.subreason,
+    error?.error?.message,
+    typeof error === "string" ? error : "",
+  ]
+    .filter((value) => typeof value === "string")
+    .join(" ");
+  return /model_not_found|model_not_in_accessible_catalog|not supported when using Codex with a ChatGPT account/i.test(
+    details,
+  );
+}
+
 class Subscription {
   constructor(_, callbacks, Transport = Server) {
     Object.assign(this, callbacks);
@@ -301,15 +318,8 @@ class Subscription {
       : models[0];
     if (!model)
       throw Error("Select an available ChatGPT vision model in Settings.");
-    this.hasAudio = model.audio;
-    // Recheck the live account catalog before requesting higher usage.
-    this.tier = model.tiers.find((t) => t.id === this.speed)?.id;
-    // Fast can shorten a direct clip, but still allow a pause for thought.
-    if (this.tier && !this.localVoice) this.speech.pauseBlocks = 45;
-    this.selected?.(model.id);
     const tool = desktopTool(this);
     const thread = {
-      model: model.id,
       modelProvider: "openai",
       ephemeral: true,
       cwd,
@@ -331,17 +341,59 @@ class Subscription {
         },
       ],
     };
-    const start = (more) =>
+    const start = (candidate, more) =>
       this.server.request("thread/start", {
         ...thread,
+        model: candidate.id,
         config: { mcp_servers, ...more },
       });
-    // Newer versions turn off more agents here. An older one takes this for an
-    // agent called "enabled" and refuses, but the setting above is enough there.
-    const started = await start({ agents: { enabled: false } }).catch(() =>
-      start(),
-    );
+    const startCandidate = async (candidate) => {
+      // Newer versions turn off more agents here. An older one takes this for
+      // an agent called "enabled", but the setting above is enough there.
+      try {
+        return await start(candidate, { agents: { enabled: false } });
+      } catch (error) {
+        if (inaccessibleCatalogModel(error)) throw error;
+        return start(candidate);
+      }
+    };
+    const catalogOrder = new Map();
+    if (Array.isArray(data))
+      data.forEach((entry, index) => {
+        if (typeof entry?.model === "string" && !catalogOrder.has(entry.model))
+          catalogOrder.set(entry.model, index);
+      });
+    const candidates = [model];
+    const included = new Set([model.id]);
+    for (const candidate of models
+      .filter((entry) => entry.id !== model.id)
+      .sort((a, b) => catalogOrder.get(a.id) - catalogOrder.get(b.id))) {
+      if (included.has(candidate.id)) continue;
+      included.add(candidate.id);
+      candidates.push(candidate);
+    }
+    let selected;
+    let started;
+    for (const candidate of candidates) {
+      try {
+        started = await startCandidate(candidate);
+        selected = candidate;
+        break;
+      } catch (error) {
+        if (!inaccessibleCatalogModel(error)) throw error;
+      }
+    }
+    if (!selected)
+      throw Error(
+        "No available ChatGPT vision model was found for your account. Reconnect ChatGPT in Settings or try again later.",
+      );
+    this.hasAudio = selected.audio;
+    // Recheck the live account catalog before requesting higher usage.
+    this.tier = selected.tiers.find((t) => t.id === this.speed)?.id;
+    // Fast can shorten a direct clip, but still allow a pause for thought.
+    if (this.tier && !this.localVoice) this.speech.pauseBlocks = 45;
     this.threadId = started.thread.id;
+    this.selected?.(selected.id);
   }
   // Servers can only be turned off by name. Don't start without the names.
   async ownServersOff(cwd) {

@@ -11,6 +11,7 @@ const { Hotkey, parse, labels, conflict } = require("../app/hotkey");
 const { download } = require("../app/download");
 const { extract } = require("../app/connector");
 const { OnDevice, ModelServer, model, total } = require("../app/on-device");
+const { createChatCatalogCache } = require("../app/ai");
 const { trouble, unanswered } = require("../app/trouble");
 const { setOption } = require("../app/options");
 
@@ -193,6 +194,7 @@ async function shortcutPage(platform = "win32", save) {
       addEventListener: (name, fn) => listeners.set(name, fn),
       removeEventListener: (name) => listeners.delete(name),
     },
+    createChatCatalogCache,
     prefs: { platform, shortcutKeys: labels(hotkey.current, platform) },
     panel: node,
     input: node,
