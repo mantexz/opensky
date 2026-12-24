@@ -1072,22 +1072,28 @@ handle("connect", async (choice) => {
   if (typeof key !== "string" || typeof model !== "string")
     throw Error("Choose a model first.");
   const same = connection === provider() && config.provider;
-  const prepare = () =>
-    saveConfig(
-      config,
-      {
-        ...config,
-        provider: connection,
-        model,
-        key: key.trim(),
-        baseUrl: address ?? config.customBaseUrl,
-        preferences: config.preferences || "",
-        reviewMode: reviewMode(),
-        shareControls: same ? config.shareControls : false,
-      },
-      safeStorage,
-      providerEnv,
-    );
+  const prepare = () => {
+    try {
+      return saveConfig(
+        config,
+        {
+          ...config,
+          provider: connection,
+          model,
+          key: key.trim(),
+          baseUrl: address ?? config.customBaseUrl,
+          preferences: config.preferences || "",
+          reviewMode: reviewMode(),
+          shareControls: same ? config.shareControls : false,
+        },
+        safeStorage,
+        providerEnv,
+      );
+    } catch (error) {
+      if (error.text) throw Error(tr(error.text, error.values));
+      throw error;
+    }
+  };
   // Check the form first, so a key is only ever sent to its own service.
   const original = config;
   let next = prepare();

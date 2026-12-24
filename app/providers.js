@@ -219,8 +219,14 @@ function saveConfig(config, prefs, storage, env = process.env) {
     const slot = slots[id];
     if (remove) delete next[slot];
     if (key) {
-      if (activeVariable(id, next, env))
-        throw Error("The environment key is active.");
+      if (activeVariable(id, next, env)) {
+        const text =
+          "The {envVar} environment variable is active. Update or remove it, restart Opensky, then enter your key in Settings.";
+        const error = Error(text.replace("{envVar}", variables[id]));
+        error.text = text;
+        error.values = { envVar: variables[id] };
+        throw error;
+      }
       if (
         id !== "trustedrouter" &&
         id !== "custom" &&

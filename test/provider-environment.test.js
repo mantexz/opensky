@@ -8,7 +8,9 @@ const {
   readKey,
   credentials,
   saveConfig,
+  defaults,
 } = require("../app/providers");
+const { translate } = require("../app/i18n");
 
 test("provider settings survive isolation without exposing values to the UI", () => {
   const env = {
@@ -59,13 +61,64 @@ test("provider settings survive isolation without exposing values to the UI", ()
         null,
         settings,
       ),
-    /environment key is active/,
+    /OPENAI_API_KEY.*restart/i,
   );
   assert(!JSON.stringify(credentials(config, settings)).includes("synthetic-"));
   assert.equal(settings.PATH, undefined);
   assert.equal(settings.CODEX_API_KEY, undefined);
   assert.equal(env.PATH, "path");
   assert(!Object.keys(env).some((name) => /_api_key$/i.test(name)));
+});
+
+test("environment key errors name the variable and explain how to replace it", () => {
+  const storage = {
+    isEncryptionAvailable: () => true,
+    encryptString: (value) => Buffer.from(value),
+  };
+  for (const [provider, variable] of [
+    ["deepseek", "DEEPSEEK_API_KEY"],
+    ["openai", "OPENAI_API_KEY"],
+  ]) {
+    let error;
+    assert.throws(
+      () =>
+        saveConfig(
+          {},
+          {
+            provider,
+            model: defaults[provider],
+            preferences: "",
+            key: "synthetic-new-key",
+          },
+          storage,
+          { [variable]: "synthetic-environment-key" },
+        ),
+      (caught) => {
+        error = caught;
+        return caught instanceof Error;
+      },
+    );
+    assert.match(error.message, new RegExp(variable));
+    assert.match(error.message, /restart/i);
+    assert.match(
+      translate("zh-Hans", error.text, error.values),
+      new RegExp(variable),
+    );
+  }
+
+  assert.doesNotThrow(() =>
+    saveConfig(
+      {},
+      {
+        provider: "deepseek",
+        model: defaults.deepseek,
+        preferences: "",
+        key: "synthetic-new-key",
+      },
+      storage,
+      {},
+    ),
+  );
 });
 
 test("a program launched after startup does not inherit API keys", () => {
